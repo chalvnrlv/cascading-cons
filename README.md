@@ -37,7 +37,7 @@ Sebelum menjalankan aplikasi, pastikan telah terinstall:
      DB_USER=root
      DB_PASSWORD=your_password
      DB_NAME=cascading_db
-     PORT=3001
+     PORT=6306
      ```
 
 ## Menjalankan Aplikasi
@@ -52,8 +52,8 @@ Sebelum menjalankan aplikasi, pastikan telah terinstall:
    ```
 
 2. Buka browser dan akses:
-   - Frontend: `http://localhost:5173`
-   - Backend: `http://localhost:3001`
+   - Frontend: `http://localhost:6305`
+   - Backend: `http://localhost:6306`
 
 ## Fitur Aplikasi
 

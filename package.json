@@ -1,11 +1,11 @@
 {
-  "name": "cascading-konsol",
+  "name": "cascading-consol",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "server": "tsx watch service/server.ts",
+    "dev": "vite --host --port 6305",
+    "server": "ts-node service/server.ts",
     "start": "concurrently \"npm run dev\" \"npm run server\"",
     "build": "tsc && vite build",
     "preview": "vite preview"
@@ -17,7 +17,7 @@
   "devDependencies": {
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.3",
-    "@types/node": "^22.17.2",
+    "@types/node": "^22.14.0",
     "@vitejs/plugin-react": "^5.0.0",
     "autoprefixer": "^10.4.21",
     "concurrently": "^9.2.0",
@@ -28,8 +28,7 @@
     "postcss": "^8.5.6",
     "tailwindcss": "^4.1.12",
     "ts-node": "^10.9.2",
-    "tsx": "^4.20.4",
-    "typescript": "^5.9.2",
+    "typescript": "~5.8.2",
     "vite": "^6.2.0"
   }
 }

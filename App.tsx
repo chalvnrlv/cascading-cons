@@ -4,7 +4,7 @@ import LoginPage from './components/LoginPage';
 import PegawaiDashboard from './components/PegawaiDashboard';
 import AdminDashboard from './components/AdminDashboard';
 
-const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://localhost:3001/api';
+const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://localhost:6306/api';
 
 const App: React.FC = () => {
     const [pegawaiData, setPegawaiData] = useState<Pegawai[]>([]);
