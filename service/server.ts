@@ -20,7 +20,7 @@ app.get('/api/data', async (req, res) => {
         const query = `
             SELECT 
                 p.nip as pegawai_nip, p.nama as pegawai_nama, p.kode_ao,
-                n.id as nasabah_id, n.nama_nasabah, n.pipeline_pembiayaan, n.realisasi_pembiayaan as nasabah_realisasi, n.skim_pembiayaan, n.topup, n.new, n.perusahaan,
+                n.id as nasabah_id, n.nama_nasabah, n.pipeline_pembiayaan, n.realisasi_pembiayaan as nasabah_realisasi, n.skim_pembiayaan, n.topup, n.new, n.jenis_usaha,
                 t.ID as tracking_ID, t.tgl_checklist, t.tgl_pembiayaan, t.komite_l, t.komite_t, t.realisasi_pembiayaan as tracking_realisasi
             FROM 
                 pegawai p

@@ -1,4 +1,4 @@
-# Cascading Konsol Application
+# Cascading consol Application
 
 Aplikasi web untuk mengelola data pegawai dan nasabah dengan tracking berkas.
 
@@ -14,8 +14,8 @@ Sebelum menjalankan aplikasi, pastikan telah terinstall:
 
 1. Clone repositori ini:
    ```bash
-   git clone https://github.com/chalvnrlv/cascading-konsol.git
-   cd cascading-konsol
+   git clone https://github.com/chalvnrlv/cascading-cons.git
+   cd cascading-consol
    ```
 
 2. Install dependencies:
@@ -45,6 +45,10 @@ Sebelum menjalankan aplikasi, pastikan telah terinstall:
 1. Jalankan aplikasi:
    ```bash
    npm start
+   ```
+   dan
+   ```bash
+   npx tsx watch service/server.ts
    ```
 
 2. Buka browser dan akses:

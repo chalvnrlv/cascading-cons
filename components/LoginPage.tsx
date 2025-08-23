@@ -33,7 +33,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
         <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-500 to-indigo-600 p-4">
             <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-8 space-y-8 transform hover:scale-105 transition-transform duration-300">
                 <div className="text-center">
-                    <h1 className="text-3xl font-bold text-slate-800">Cascading Konsol</h1>
+                    <h1 className="text-3xl font-bold text-slate-800">Cascading consol</h1>
                     <p className="text-slate-500 mt-2">Silakan masuk untuk melanjutkan</p>
                 </div>
                 <form onSubmit={handleSubmit} className="space-y-6">

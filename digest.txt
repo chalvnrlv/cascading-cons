@@ -1,5 +1,5 @@
 Directory structure:
-└── cascading-konsol/
+└── cascading-consol/
     ├── README.md
     ├── App.tsx
     ├── constants.ts
@@ -189,7 +189,7 @@ FILE: index.html
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Cascading Konsol</title>
+    <title>Cascading consol</title>
     <script src="https://cdn.tailwindcss.com"></script>
   <script type="importmap">
 {
@@ -236,7 +236,7 @@ root.render(
 FILE: metadata.json
 ================================================
 {
-  "name": "Cascading Konsol",
+  "name": "Cascading consol",
   "description": "An application for bank employees to manage and track customer financing pipelines (nasabah). It includes a dashboard for employees to handle their customer data and a separate dashboard for administrators to oversee all activities.",
   "requestFramePermissions": []
 }
@@ -246,7 +246,7 @@ FILE: metadata.json
 FILE: package.json
 ================================================
 {
-  "name": "cascading-konsol",
+  "name": "cascading-consol",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -619,7 +619,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
         <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-500 to-indigo-600 p-4">
             <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-8 space-y-8 transform hover:scale-105 transition-transform duration-300">
                 <div className="text-center">
-                    <h1 className="text-3xl font-bold text-slate-800">Cascading Konsol</h1>
+                    <h1 className="text-3xl font-bold text-slate-800">Cascading consol</h1>
                     <p className="text-slate-500 mt-2">Silakan masuk untuk melanjutkan</p>
                 </div>
                 <form onSubmit={handleSubmit} className="space-y-6">
