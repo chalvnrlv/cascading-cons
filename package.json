@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host --port 6305",
-    "server": "ts-node service/server.ts",
+    "server": "node --import tsx service/server.ts",
     "start": "concurrently \"npm run dev\" \"npm run server\"",
     "build": "tsc && vite build",
     "preview": "vite preview"
