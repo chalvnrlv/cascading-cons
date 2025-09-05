@@ -3,11 +3,12 @@ import cors from 'cors';
 import * as dotenv from 'dotenv';
 import pool from './db.ts';
 import type { ResultSetHeader } from 'mysql2/promise';
+import * as XLSX from 'xlsx';
 
 dotenv.config();
 
 const app = express();
-const PORT = process.env.PORT || 6306;
+const PORT = process.env.SERVER_PORT || 6306;
 
 app.use(cors());
 app.use(express.json());
@@ -20,7 +21,7 @@ app.get('/api/data', async (req, res) => {
         const query = `
             SELECT 
                 p.nip as pegawai_nip, p.nama as pegawai_nama, p.kode_ao,
-                n.id as nasabah_id, n.nama_nasabah, n.pipeline_pembiayaan, n.realisasi_pembiayaan as nasabah_realisasi, n.skim_pembiayaan, n.topup, n.new, n.jenis_usaha,
+                n.id as nasabah_id, n.nama_nasabah, n.pipeline_pembiayaan, n.realisasi_pembiayaan as nasabah_realisasi, n.skim_pembiayaan, n.topup, n.new, n.perusahaan,
                 t.ID as tracking_ID, t.tgl_checklist, t.tgl_pembiayaan, t.komite_l, t.komite_t, t.realisasi_pembiayaan as tracking_realisasi
             FROM 
                 pegawai p
@@ -230,6 +231,167 @@ app.post('/api/tracking', async (req, res) => {
     } catch (error) {
         console.error(error);
         res.status(500).json({ message: "Error updating tracking" });
+    }
+});
+
+// DOWNLOAD Excel Report
+app.get('/api/download-report', async (req, res) => {
+    const { month, year } = req.query;
+    
+    if (!month || !year) {
+        return res.status(400).json({ message: "Month and year are required" });
+    }
+
+    const monthParam = Array.isArray(month) ? month[0] : month;
+    const yearParam = Array.isArray(year) ? year[0] : year;
+
+    try {
+        // Query untuk mendapatkan data laporan berdasarkan bulan dan tahun
+        const query = `
+            SELECT 
+                p.nip as pegawai_nip, p.nama as pegawai_nama, p.kode_ao,
+                n.id as nasabah_id, n.nama_nasabah, n.pipeline_pembiayaan, 
+                n.realisasi_pembiayaan, n.skim_pembiayaan,
+                t.tgl_checklist, t.tgl_pembiayaan, t.realisasi_pembiayaan as tracking_realisasi
+            FROM pegawai p
+            LEFT JOIN nasabah n ON p.nip = n.pegawai_nip
+            LEFT JOIN tracking_berkas t ON n.id = t.nasabah_id AND n.pegawai_nip = t.nasabah_pegawai_nip
+            WHERE (
+                (t.tgl_checklist IS NOT NULL AND MONTH(t.tgl_checklist) = ? AND YEAR(t.tgl_checklist) = ?) OR
+                (t.tgl_pembiayaan IS NOT NULL AND MONTH(t.tgl_pembiayaan) = ? AND YEAR(t.tgl_pembiayaan) = ?) OR
+                (t.realisasi_pembiayaan IS NOT NULL AND MONTH(t.realisasi_pembiayaan) = ? AND YEAR(t.realisasi_pembiayaan) = ?)
+            )
+            ORDER BY p.nip, n.id;
+        `;
+        
+        const [rows] = await pool.query(query, [monthParam, yearParam, monthParam, yearParam, monthParam, yearParam]) as [any[], any];
+
+        // Group data by pegawai
+        const pegawaiData = new Map();
+        
+        rows.forEach(row => {
+            if (!pegawaiData.has(row.pegawai_nip)) {
+                pegawaiData.set(row.pegawai_nip, {
+                    pegawai: {
+                        nip: row.pegawai_nip,
+                        nama: row.pegawai_nama,
+                        kode_ao: row.kode_ao
+                    },
+                    nasabah: []
+                });
+            }
+            
+            if (row.nasabah_id) {
+                pegawaiData.get(row.pegawai_nip).nasabah.push({
+                    nama_nasabah: row.nama_nasabah,
+                    pipeline_pembiayaan: row.pipeline_pembiayaan || 0,
+                    skim_pembiayaan: row.skim_pembiayaan || '',
+                    tgl_pembiayaan: row.tgl_pembiayaan ? new Date(row.tgl_pembiayaan).toLocaleDateString('id-ID') : '',
+                    realisasi_pembiayaan: row.realisasi_pembiayaan || 0 // Gunakan realisasi_pembiayaan dari tabel NASABAH
+                });
+            }
+        });
+
+        // Create workbook
+        const workbook = XLSX.utils.book_new();
+        
+        // Month names array
+        const monthNames = ['JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI',
+                          'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER'];
+        
+        // Create single worksheet with all data
+        const worksheetData: any[][] = [];
+        const mergeRanges: any[] = [];
+        
+        // Header row 1 - Merged title
+        worksheetData.push(['HOT PIPELINE KCS GRESIK', '', '', '', '', '']);
+        mergeRanges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: 5 } }); // Merge A1:F1
+        
+        // Header row 2 - Month and Year
+        worksheetData.push([`${monthNames[parseInt(monthParam as string) - 1]} ${yearParam}`, '', '', '', '', '']);
+        mergeRanges.push({ s: { r: 1, c: 0 }, e: { r: 1, c: 5 } }); // Merge A2:F2
+        
+        // Header row 3 - Column headers
+        worksheetData.push(['NO', 'NAMA NASABAH', 'NOM PIPELINE', 'SKIM', 'TGL. RENCANA REAL', 'NOM REAL']);
+        
+        let currentRowIndex = 3; // Start after headers
+        let nasabahCounter = 1; // Global counter for all nasabah
+        
+        // Add data for each pegawai
+        for (const [nip, data] of pegawaiData) {
+            if (data.nasabah.length === 0) continue;
+            
+            // Calculate totals for this pegawai
+            const totalPipeline = data.nasabah.reduce((sum: number, n: any) => sum + (n.pipeline_pembiayaan || 0), 0);
+            const totalRealisasi = data.nasabah.reduce((sum: number, n: any) => sum + (n.realisasi_pembiayaan || 0), 0);
+            
+            // Add pegawai header row with summary format: Name (Category) | Total Pipeline | | | Total Real
+            const pegawaiHeader = `${data.pegawai.nama.toUpperCase()} (${data.pegawai.kode_ao})`;
+            worksheetData.push([
+                pegawaiHeader, // A: Nama pegawai 
+                '', // B: Part of merged cell A:B
+                totalPipeline, // C: Total pipeline
+                '', // D: Empty (part of merged D:E)
+                '', // E: Empty (part of merged D:E) 
+                totalRealisasi // F: Total realisasi
+            ]);
+            
+            // Add merge ranges for pegawai header
+            mergeRanges.push({ s: { r: currentRowIndex, c: 0 }, e: { r: currentRowIndex, c: 1 } }); // Merge A:B for name
+            mergeRanges.push({ s: { r: currentRowIndex, c: 3 }, e: { r: currentRowIndex, c: 4 } }); // Merge D:E for empty space
+            currentRowIndex++;
+            
+            // Add nasabah data for this pegawai
+            data.nasabah.forEach((nasabah: any) => {
+                worksheetData.push([
+                    nasabahCounter,
+                    nasabah.nama_nasabah.toUpperCase(), // Nama nasabah dalam huruf kapital
+                    nasabah.pipeline_pembiayaan,
+                    nasabah.skim_pembiayaan,
+                    nasabah.tgl_pembiayaan || '0-Jan-1900', // Default jika tanggal kosong
+                    nasabah.realisasi_pembiayaan
+                ]);
+                nasabahCounter++;
+                currentRowIndex++;
+            });
+            
+            // Add empty row between pegawai
+            worksheetData.push(['', '', '', '', '', '']);
+            currentRowIndex++;
+        }
+        
+        // Create worksheet
+        const worksheet = XLSX.utils.aoa_to_sheet(worksheetData);
+        
+        // Apply all merge ranges
+        worksheet['!merges'] = mergeRanges;
+        
+        // Set column widths
+        worksheet['!cols'] = [
+            { width: 5 },   // NO
+            { width: 30 },  // NAMA NASABAH
+            { width: 18 },  // NOM PIPELINE
+            { width: 20 },  // SKIM
+            { width: 18 },  // TGL. RENCANA REAL
+            { width: 15 }   // NOM REAL
+        ];
+        
+        // Add worksheet to workbook
+        XLSX.utils.book_append_sheet(workbook, worksheet, `Laporan Pipeline ${monthNames[parseInt(monthParam as string) - 1]} ${yearParam}`);
+        
+        // Generate Excel file
+        const excelBuffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+        
+        // Set response headers
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename="Laporan_Pipeline_${monthNames[parseInt(monthParam as string) - 1]}_${yearParam}.xlsx"`);
+        
+        // Send file
+        res.send(excelBuffer);
+        
+    } catch (error) {
+        console.error('Error generating Excel report:', error);
+        res.status(500).json({ message: "Error generating Excel report" });
     }
 });
 

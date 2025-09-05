@@ -171,6 +171,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onLogout, pegawai, nasa
     const [isPegawaiModalOpen, setIsPegawaiModalOpen] = useState(false);
     const [editingPegawai, setEditingPegawai] = useState<Partial<Pegawai> | undefined>(undefined);
     const [selectedMonth, setSelectedMonth] = useState(''); // '' untuk semua bulan
+    const [downloadMonth, setDownloadMonth] = useState('');
+    const [downloadYear, setDownloadYear] = useState('');
 
     // Memoized calculation untuk mendapatkan daftar bulan yang tersedia dari data tracking.
     const availableMonths = useMemo(() => {
@@ -233,6 +235,41 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onLogout, pegawai, nasa
             onPegawaiCreate(p);
         }
         closePegawaiModal();
+    };
+
+    // --- Download Report Handler ---
+    const handleDownloadReport = async () => {
+        if (!downloadMonth || !downloadYear) {
+            alert('Silakan pilih bulan dan tahun terlebih dahulu');
+            return;
+        }
+
+        try {
+            // Gunakan port yang benar sesuai dengan konfigurasi server
+            const API_BASE_URL = 'http://localhost:6306/api';
+            const response = await fetch(`${API_BASE_URL}/download-report?month=${downloadMonth}&year=${downloadYear}`);
+            
+            if (!response.ok) {
+                throw new Error('Failed to download report');
+            }
+
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            
+            const monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+                              'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+            a.download = `Laporan_Pipeline_${monthNames[parseInt(downloadMonth) - 1]}_${downloadYear}.xlsx`;
+            
+            document.body.appendChild(a);
+            a.click();
+            window.URL.revokeObjectURL(url);
+            document.body.removeChild(a);
+        } catch (error) {
+            console.error('Error downloading report:', error);
+            alert('Gagal mengunduh laporan. Silakan coba lagi.');
+        }
     };
 
     return (
@@ -309,6 +346,58 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onLogout, pegawai, nasa
                                 </option>
                             ))}
                         </select>
+                    </div>
+
+                    {/* --- Download Excel Report --- */}
+                    <div className="bg-white rounded-lg shadow-lg overflow-hidden mb-8">
+                        <div className="p-4 bg-green-50 border-b">
+                            <h3 className="font-bold text-xl text-slate-800">Download Laporan Excel</h3>
+                            <p className="text-slate-600 text-sm mt-1">Unduh laporan pipeline per bulan dalam format Excel</p>
+                        </div>
+                        <div className="p-6">
+                            <div className="flex flex-col sm:flex-row gap-4 items-end">
+                                <div className="flex-1">
+                                    <label className="block text-sm font-medium text-slate-700 mb-2">Pilih Bulan</label>
+                                    <select
+                                        value={downloadMonth}
+                                        onChange={(e) => setDownloadMonth(e.target.value)}
+                                        className="w-full p-2 border border-slate-300 rounded-lg bg-white shadow-sm focus:border-green-500 focus:ring focus:ring-green-200"
+                                    >
+                                        <option value="">-- Pilih Bulan --</option>
+                                        {Array.from({length: 12}, (_, i) => i + 1).map(month => (
+                                            <option key={month} value={month}>
+                                                {new Date(2024, month - 1, 1).toLocaleString('id-ID', { month: 'long' })}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="flex-1">
+                                    <label className="block text-sm font-medium text-slate-700 mb-2">Pilih Tahun</label>
+                                    <select
+                                        value={downloadYear}
+                                        onChange={(e) => setDownloadYear(e.target.value)}
+                                        className="w-full p-2 border border-slate-300 rounded-lg bg-white shadow-sm focus:border-green-500 focus:ring focus:ring-green-200"
+                                    >
+                                        <option value="">-- Pilih Tahun --</option>
+                                        {Array.from({length: 5}, (_, i) => new Date().getFullYear() - 2 + i).map(year => (
+                                            <option key={year} value={year}>{year}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="flex-none">
+                                    <button
+                                        onClick={handleDownloadReport}
+                                        disabled={!downloadMonth || !downloadYear}
+                                        className="flex items-center space-x-2 bg-green-600 text-white px-6 py-2 rounded-lg shadow-md hover:bg-green-700 transition-colors disabled:bg-slate-400 disabled:cursor-not-allowed"
+                                    >
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                        </svg>
+                                        <span>Download Excel</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">

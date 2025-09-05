@@ -1,82 +1,165 @@
 Directory structure:
-└── cascading-consol/
+└── cascading-konsol/
     ├── README.md
     ├── App.tsx
+    ├── Cascading_Physical_Export_create.sql
     ├── constants.ts
     ├── index.html
     ├── index.tsx
-    ├── metadata.json
     ├── package.json
     ├── postcss.config.js
     ├── tailwind.config.js
-    ├── tsconfig.json
+    ├── test-db.ts
     ├── types.ts
     ├── vite.config.ts
-    └── components/
-        ├── AdminDashboard.tsx
-        ├── LoginPage.tsx
-        ├── PegawaiDashboard.tsx
-        └── common/
-            ├── Icons.tsx
-            └── Modal.tsx
+    ├── components/
+    │   ├── AdminDashboard.tsx
+    │   ├── LoginPage.tsx
+    │   ├── PegawaiDashboard.tsx
+    │   └── common/
+    │       ├── CurrencyInput.tsx
+    │       ├── Icons.tsx
+    │       └── Modal.tsx
+    ├── service/
+    │   ├── db.ts
+    │   └── server.ts
+    └── src/
+        ├── index.css
+        └── main.tsx
 
 ================================================
 FILE: README.md
 ================================================
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# Cascading consol Application
 
-# Run and deploy your AI Studio app
+Aplikasi web untuk mengelola data pegawai dan nasabah dengan tracking berkas.
 
-This contains everything you need to run your app locally.
+## Prasyarat
 
-View your app in AI Studio: https://ai.studio/apps/drive/1ZHC9lih4_QH7VhSjLvnFTRxpj4oI905g
+Sebelum menjalankan aplikasi, pastikan telah terinstall:
 
-## Run Locally
+- Node.js (versi 16 atau lebih baru)
+- MySQL Server
+- Git
 
-**Prerequisites:**  Node.js
+## Langkah Instalasi
 
+1. Clone repositori ini:
+   ```bash
+   git clone https://github.com/chalvnrlv/cascading-cons.git
+   cd cascading-consol
+   ```
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+
+3. Setup database:
+   - Buat database baru di MySQL dengan nama `cascading_db`
+   - Import file SQL yang tersedia:
+     ```bash
+     mysql -u root -p cascading_db < Cascading_Physical_Export_create.sql
+     ```
+
+4. Konfigurasi environment:
+   - Buat file `.env` di root folder dengan isi:
+     ```env
+     DB_HOST=localhost
+     DB_USER=root
+     DB_PASSWORD=your_password
+     DB_NAME=cascading_db
+     PORT=6306
+     ```
+
+## Menjalankan Aplikasi
+
+1. Jalankan aplikasi:
+   ```bash
+   npm start
+   ```
+   dan
+   ```bash
+   npx tsx watch service/server.ts
+   ```
+
+2. Buka browser dan akses:
+   - Frontend: `http://localhost:6305`
+   - Backend: `http://localhost:6306`
+
+## Fitur Aplikasi
+
+- Login sebagai Admin atau Pegawai
+- Dashboard Admin:
+  - Manajemen data pegawai
+  - Monitoring data nasabah dan tracking
+- Dashboard Pegawai:
+  - Input data nasabah
+  - Update tracking berkas
+  - Monitoring progress nasabah
+
+## Teknologi yang Digunakan
+
+- Frontend: React + TypeScript + Vite
+- Backend: Node.js + Express
+- Database: MySQL
+- Styling: Tailwind CSS
 
 
 
 ================================================
 FILE: App.tsx
 ================================================
-
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { Pegawai, Nasabah, TrackingBerkas } from './types';
-import { MOCK_PEGAWAI, MOCK_NASABAH, MOCK_TRACKING } from './constants';
 import LoginPage from './components/LoginPage';
 import PegawaiDashboard from './components/PegawaiDashboard';
 import AdminDashboard from './components/AdminDashboard';
 
+const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://localhost:6306/api';
+
 const App: React.FC = () => {
-    const [pegawaiData, setPegawaiData] = useState<Pegawai[]>(MOCK_PEGAWAI);
-    const [nasabahData, setNasabahData] = useState<Nasabah[]>(MOCK_NASABAH);
-    const [trackingData, setTrackingData] = useState<TrackingBerkas[]>(MOCK_TRACKING);
+    const [pegawaiData, setPegawaiData] = useState<Pegawai[]>([]);
+    const [nasabahData, setNasabahData] = useState<Nasabah[]>([]);
+    const [trackingData, setTrackingData] = useState<TrackingBerkas[]>([]);
     
     const [currentUser, setCurrentUser] = useState<Pegawai | null>(null);
     const [isAdmin, setIsAdmin] = useState<boolean>(false);
+    const [isLoading, setIsLoading] = useState<boolean>(true);
+
+    const fetchData = useCallback(async () => {
+        try {
+            const response = await fetch(`${API_BASE_URL}/data`);
+            if (!response.ok) throw new Error("Network response was not ok");
+            const { pegawai, nasabah, tracking } = await response.json();
+            setPegawaiData(pegawai);
+            setNasabahData(nasabah);
+            setTrackingData(tracking);
+        } catch (error) {
+            console.error("Failed to fetch data:", error);
+            alert("Gagal mengambil data dari server. Pastikan server backend berjalan.");
+        } finally {
+            setIsLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        fetchData();
+    }, [fetchData]);
 
     const handleLogin = useCallback((nip: string) => {
         if (nip === 'admin') {
             setIsAdmin(true);
             setCurrentUser({ nip: 'admin', nama: 'Administrator', kode_ao: 'ADM' });
+            return;
+        } 
+            
+        const user = pegawaiData.find(p => p.nip === nip);
+        if (user) {
+            setCurrentUser(user);
+            setIsAdmin(false);
         } else {
-            const user = pegawaiData.find(p => p.nip === nip);
-            if (user) {
-                setCurrentUser(user);
-                setIsAdmin(false);
-            } else {
-                alert('NIP tidak ditemukan!');
-            }
+            alert('NIP tidak ditemukan!');
         }
     }, [pegawaiData]);
 
@@ -85,37 +168,43 @@ const App: React.FC = () => {
         setIsAdmin(false);
     };
 
-    const handleNasabahCreate = (newNasabah: Omit<Nasabah, 'id'>) => {
-        setNasabahData(prev => {
-            const newId = Math.max(0, ...prev.map(n => n.id)) + 1;
-            return [...prev, { ...newNasabah, id: newId }];
-        });
-    };
-
-    const handleNasabahUpdate = (updatedNasabah: Nasabah) => {
-        setNasabahData(prev => 
-            prev.map(n => n.id === updatedNasabah.id && n.pegawai_nip === updatedNasabah.pegawai_nip ? updatedNasabah : n)
-        );
-    };
-
-    const handleNasabahDelete = (nasabahId: number, pegawaiNip: string) => {
-        if(window.confirm("Apakah Anda yakin ingin menghapus nasabah ini?")) {
-            setNasabahData(prev => prev.filter(n => !(n.id === nasabahId && n.pegawai_nip === pegawaiNip)));
-            setTrackingData(prev => prev.filter(t => !(t.nasabah_id === nasabahId && t.nasabah_pegawai_nip === pegawaiNip)));
+    const apiRequest = async (url: string, options: RequestInit, successMsg: string, errorMsg: string) => {
+        try {
+            const response = await fetch(url, options);
+            if (!response.ok) {
+                const err = await response.json();
+                throw new Error(err.message || errorMsg);
+            }
+            console.log(successMsg);
+            await fetchData(); // Refresh data on success
+        } catch (error: any) {
+            console.error(error);
+            alert(error.message);
         }
     };
 
-    const handleTrackingUpdate = (updatedTracking: TrackingBerkas) => {
-        setTrackingData(prev => {
-            const existing = prev.find(t => t.nasabah_id === updatedTracking.nasabah_id && t.nasabah_pegawai_nip === updatedTracking.nasabah_pegawai_nip);
-            if (existing) {
-                return prev.map(t => t.ID === existing.ID ? updatedTracking : t);
-            } else {
-                const newId = Math.max(0, ...prev.map(t => t.ID)) + 1;
-                return [...prev, { ...updatedTracking, ID: newId }];
-            }
-        });
+    // --- Nasabah Handlers ---
+    const handleNasabahCreate = (newNasabah: Omit<Nasabah, 'id'>) => apiRequest(`${API_BASE_URL}/nasabah`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newNasabah) }, 'Nasabah created', 'Gagal membuat nasabah');
+    const handleNasabahUpdate = (updatedNasabah: Nasabah) => apiRequest(`${API_BASE_URL}/nasabah/${updatedNasabah.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updatedNasabah) }, 'Nasabah updated', 'Gagal update nasabah');
+    const handleNasabahDelete = (nasabahId: number, pegawaiNip: string) => {
+        if (window.confirm("Yakin ingin menghapus nasabah ini?")) {
+            apiRequest(`${API_BASE_URL}/nasabah/${nasabahId}/${pegawaiNip}`, { method: 'DELETE' }, 'Nasabah deleted', 'Gagal menghapus nasabah');
+        }
     };
+    const handleTrackingUpdate = (updatedTracking: TrackingBerkas) => apiRequest(`${API_BASE_URL}/tracking`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updatedTracking) }, 'Tracking updated', 'Gagal update tracking');
+    
+    // --- Pegawai Handlers ---
+    const handlePegawaiCreate = (newPegawai: Pegawai) => apiRequest(`${API_BASE_URL}/pegawai`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newPegawai) }, 'Pegawai created', 'Gagal membuat pegawai');
+    const handlePegawaiUpdate = (updatedPegawai: Pegawai) => apiRequest(`${API_BASE_URL}/pegawai/${updatedPegawai.nip}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updatedPegawai) }, 'Pegawai updated', 'Gagal update pegawai');
+    const handlePegawaiDelete = (pegawaiNip: string) => {
+        if (window.confirm("Yakin ingin menghapus pegawai ini?")) {
+            apiRequest(`${API_BASE_URL}/pegawai/${pegawaiNip}`, { method: 'DELETE' }, 'Pegawai deleted', 'Gagal menghapus pegawai');
+        }
+    };
+
+    if (isLoading) {
+        return <div className="min-h-screen flex items-center justify-center font-bold text-xl">Memuat Data...</div>;
+    }
 
     if (!currentUser) {
         return <LoginPage onLogin={handleLogin} />;
@@ -129,6 +218,9 @@ const App: React.FC = () => {
                     pegawai={pegawaiData}
                     nasabah={nasabahData}
                     tracking={trackingData}
+                    onPegawaiCreate={handlePegawaiCreate}
+                    onPegawaiUpdate={handlePegawaiUpdate}
+                    onPegawaiDelete={handlePegawaiDelete}
                 />
             ) : (
                 <PegawaiDashboard 
@@ -151,6 +243,62 @@ export default App;
 
 
 ================================================
+FILE: Cascading_Physical_Export_create.sql
+================================================
+-- Created by Vertabelo (http://vertabelo.com)
+-- Last modification date: 2025-08-19 03:22:46.709
+
+-- tables
+-- Table: nasabah
+CREATE TABLE nasabah (
+    id int  NOT NULL,
+    nama_nasabah varchar(50)  NOT NULL,
+    pipeline_pembiayaan int  NOT NULL,
+    realisasi_pembiayaan int  NOT NULL,
+    skim_pembiayaan varchar(30)  NOT NULL,
+    topup boolean  NOT NULL,
+    new boolean  NOT NULL,
+    jenis_usaha int  NOT NULL,
+    pegawai_nip varchar(8)  NOT NULL,
+    CONSTRAINT nasabah_pk PRIMARY KEY (id,pegawai_nip)
+);
+
+-- Table: pegawai
+CREATE TABLE pegawai (
+    nip varchar(8)  NOT NULL,
+    nama varchar(50)  NOT NULL,
+    kode_ao varchar(2)  NOT NULL,
+    CONSTRAINT pegawai_pk PRIMARY KEY (nip)
+);
+
+-- Table: tracking_berkas
+CREATE TABLE tracking_berkas (
+    ID int  NOT NULL,
+    tgl_checklist date  NOT NULL,
+    tgl_pembiayaan date  NOT NULL,
+    komite_l boolean  NOT NULL,
+    komite_t boolean  NOT NULL,
+    realisasi_pembiayaan date  NOT NULL,
+    nasabah_id int  NOT NULL,
+    nasabah_pegawai_nip varchar(8)  NOT NULL,
+    CONSTRAINT tracking_berkas_pk PRIMARY KEY (ID)
+);
+
+-- foreign keys
+-- Reference: nasabah_pegawai (table: nasabah)
+ALTER TABLE nasabah ADD CONSTRAINT nasabah_pegawai FOREIGN KEY nasabah_pegawai (pegawai_nip)
+    REFERENCES pegawai (nip);
+
+-- Reference: tracking_berkas_nasabah (table: tracking_berkas)
+ALTER TABLE tracking_berkas ADD CONSTRAINT tracking_berkas_nasabah FOREIGN KEY tracking_berkas_nasabah (nasabah_id,nasabah_pegawai_nip)
+    REFERENCES nasabah (id,pegawai_nip);
+
+-- End of file.
+
+
+
+
+================================================
 FILE: constants.ts
 ================================================
 
@@ -163,11 +311,11 @@ export const MOCK_PEGAWAI: Pegawai[] = [
 ];
 
 export const MOCK_NASABAH: Nasabah[] = [
-    { id: 1, nama_nasabah: 'PT Sejahtera Abadi', pipeline_pembiayaan: 500000000, realisasi_pembiayaan: 450000000, skim_pembiayaan: 'KUR', topup: false, new: true, jenis_usaha: 1, pegawai_nip: '1001' },
-    { id: 2, nama_nasabah: 'CV Makmur Jaya', pipeline_pembiayaan: 250000000, realisasi_pembiayaan: 250000000, skim_pembiayaan: 'KPR', topup: true, new: false, jenis_usaha: 2, pegawai_nip: '1001' },
-    { id: 3, nama_nasabah: 'UD Sumber Rejeki', pipeline_pembiayaan: 100000000, realisasi_pembiayaan: 0, skim_pembiayaan: 'Mikro', topup: false, new: true, jenis_usaha: 3, pegawai_nip: '1002' },
-    { id: 4, nama_nasabah: 'Warung Ibu Susi', pipeline_pembiayaan: 50000000, realisasi_pembiayaan: 50000000, skim_pembiayaan: 'Mikro', topup: false, new: true, jenis_usaha: 3, pegawai_nip: '1003' },
-    { id: 5, nama_nasabah: 'Toko Kelontong Pak Eko', pipeline_pembiayaan: 75000000, realisasi_pembiayaan: 0, skim_pembiayaan: 'KUR', topup: false, new: true, jenis_usaha: 3, pegawai_nip: '1001' },
+    { id: 1, nama_nasabah: 'PT Sejahtera Abadi', pipeline_pembiayaan: 500000000, realisasi_pembiayaan: 450000000, skim_pembiayaan: 'KUR', topup: false, new: true, jenis_usaha: 'Konstruksi', pegawai_nip: '1001' },
+    { id: 2, nama_nasabah: 'CV Makmur Jaya', pipeline_pembiayaan: 250000000, realisasi_pembiayaan: 250000000, skim_pembiayaan: 'KPR', topup: true, new: false, jenis_usaha: 'Perdagangan', pegawai_nip: '1001' },
+    { id: 3, nama_nasabah: 'UD Sumber Rejeki', pipeline_pembiayaan: 100000000, realisasi_pembiayaan: 0, skim_pembiayaan: 'Mikro', topup: false, new: true, jenis_usaha: 'Restoran', pegawai_nip: '1002' },
+    { id: 4, nama_nasabah: 'Warung Ibu Susi', pipeline_pembiayaan: 50000000, realisasi_pembiayaan: 50000000, skim_pembiayaan: 'Mikro', topup: false, new: true, jenis_usaha: 'Warung Makan', pegawai_nip: '1003' },
+    { id: 5, nama_nasabah: 'Toko Kelontong Pak Eko', pipeline_pembiayaan: 75000000, realisasi_pembiayaan: 0, skim_pembiayaan: 'KUR', topup: false, new: true, jenis_usaha: 'Toko Kelontong', pegawai_nip: '1001' },
 ];
 
 export const MOCK_TRACKING: TrackingBerkas[] = [
@@ -176,7 +324,6 @@ export const MOCK_TRACKING: TrackingBerkas[] = [
     { ID: 3, tgl_checklist: '2024-07-05', tgl_pembiayaan: '2024-07-15', komite_l: true, komite_t: false, realisasi_pembiayaan: null, nasabah_id: 3, nasabah_pegawai_nip: '1002' },
     { ID: 4, tgl_checklist: '2024-07-20', tgl_pembiayaan: '2024-07-25', komite_l: false, komite_t: true, realisasi_pembiayaan: '2024-08-01', nasabah_id: 4, nasabah_pegawai_nip: '1003' },
 ];
-
 
 
 ================================================
@@ -233,16 +380,6 @@ root.render(
 
 
 ================================================
-FILE: metadata.json
-================================================
-{
-  "name": "Cascading consol",
-  "description": "An application for bank employees to manage and track customer financing pipelines (nasabah). It includes a dashboard for employees to handle their customer data and a separate dashboard for administrators to oversee all activities.",
-  "requestFramePermissions": []
-}
-
-
-================================================
 FILE: package.json
 ================================================
 {
@@ -251,8 +388,10 @@ FILE: package.json
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "vite --host --port 6305",
+    "server": "node --import tsx service/server.ts",
+    "start": "concurrently \"npm run dev\" \"npm run server\"",
+    "build": "tsc && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -273,6 +412,7 @@ FILE: package.json
     "postcss": "^8.5.6",
     "tailwindcss": "^4.1.12",
     "ts-node": "^10.9.2",
+    "tsx": "^4.20.5",
     "typescript": "~5.8.2",
     "vite": "^6.2.0"
   }
@@ -310,37 +450,9 @@ export default {
 
 
 ================================================
-FILE: tsconfig.json
+FILE: test-db.ts
 ================================================
-{
-  "compilerOptions": {
-    "target": "ES2022",
-    "experimentalDecorators": true,
-    "useDefineForClassFields": false,
-    "module": "ESNext",
-    "lib": [
-      "ES2022",
-      "DOM",
-      "DOM.Iterable"
-    ],
-    "skipLibCheck": true,
-    "types": [
-      "node"
-    ],
-    "moduleResolution": "bundler",
-    "isolatedModules": true,
-    "moduleDetection": "force",
-    "allowJs": true,
-    "jsx": "react-jsx",
-    "paths": {
-      "@/*": [
-        "./*"
-      ]
-    },
-    "allowImportingTsExtensions": true,
-    "noEmit": true
-  }
-}
+
 
 
 ================================================
@@ -361,7 +473,7 @@ export interface Nasabah {
   skim_pembiayaan: string;
   topup: boolean;
   new: boolean;
-  jenis_usaha: number;
+  jenis_usaha: string;
   pegawai_nip: string;
 }
 
@@ -390,7 +502,6 @@ export interface LatestProgress {
 }
 
 
-
 ================================================
 FILE: vite.config.ts
 ================================================
@@ -417,12 +528,13 @@ export default defineConfig(({ mode }) => {
 ================================================
 FILE: components/AdminDashboard.tsx
 ================================================
-
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { Pegawai, Nasabah, TrackingBerkas, PegawaiWithNasabah, NasabahWithTracking, LatestProgress } from '../types';
-import { LogoutIcon } from './common/Icons';
+import { LogoutIcon, PlusIcon, EditIcon, DeleteIcon } from './common/Icons';
+import Modal from './common/Modal';
 
 // --- Helper Functions ---
+// Fungsi ini untuk mendapatkan status progres terakhir dari seorang nasabah.
 const getLatestProgress = (tracking?: TrackingBerkas): LatestProgress => {
     if (!tracking) return { status: 'N/A', date: '' };
     if (tracking.realisasi_pembiayaan) return { status: 'Realisasi', date: tracking.realisasi_pembiayaan };
@@ -433,6 +545,7 @@ const getLatestProgress = (tracking?: TrackingBerkas): LatestProgress => {
     return { status: 'N/A', date: '' };
 };
 
+// Fungsi ini untuk memformat tanggal ke format YYYY-MM-DD.
 const formatDate = (dateString: string | null | undefined): string => {
     if (!dateString) return '';
     try {
@@ -442,17 +555,72 @@ const formatDate = (dateString: string | null | undefined): string => {
     }
 };
 
+// Fungsi ini untuk memformat angka menjadi format mata uang Rupiah.
 const formatCurrency = (value: number) => {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(value);
 };
 
-// --- Child Components defined in the same file ---
+// --- Child Components ---
 
-interface PegawaiReportProps {
-    pegawaiData: PegawaiWithNasabah;
+/**
+ * Komponen Form untuk menambah atau mengedit data Pegawai.
+ */
+interface PegawaiFormProps {
+    pegawai?: Partial<Pegawai>;
+    onSave: (pegawai: Pegawai) => void;
+    onCancel: () => void;
 }
 
-const PegawaiReport: React.FC<PegawaiReportProps> = ({ pegawaiData }) => {
+const PegawaiForm: React.FC<PegawaiFormProps> = ({ pegawai = {} as Partial<Pegawai>, onSave, onCancel }) => {
+    const [formData, setFormData] = useState<Partial<Pegawai>>({ nip: '', nama: '', kode_ao: '', ...pegawai });
+    const isEditing = !!pegawai.nip;
+
+    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const { name, value } = e.target;
+        setFormData(prev => ({ ...prev, [name]: value }));
+    };
+
+    const handleSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!formData.nip || !formData.nama || !formData.kode_ao) {
+            alert("Semua field harus diisi.");
+            return;
+        }
+        onSave(formData as Pegawai);
+    };
+
+    return (
+        <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+                <label htmlFor="nip" className="block text-sm font-medium text-slate-700">NIP</label>
+                <input id="nip" name="nip" value={formData.nip} onChange={handleChange} placeholder="Nomor Induk Pegawai" className="mt-1 p-2 border rounded w-full disabled:bg-slate-100" required disabled={isEditing} />
+            </div>
+            <div>
+                <label htmlFor="nama" className="block text-sm font-medium text-slate-700">Nama Lengkap</label>
+                <input id="nama" name="nama" value={formData.nama} onChange={handleChange} placeholder="Nama Lengkap Pegawai" className="mt-1 p-2 border rounded w-full" required />
+            </div>
+            <div>
+                <label htmlFor="kode_ao" className="block text-sm font-medium text-slate-700">Kode AO</label>
+                <input id="kode_ao" name="kode_ao" value={formData.kode_ao} onChange={handleChange} placeholder="Kode Account Officer" className="mt-1 p-2 border rounded w-full" required />
+            </div>
+            <div className="flex justify-end space-x-2 pt-4">
+                <button type="button" onClick={onCancel} className="px-4 py-2 bg-slate-200 text-slate-800 rounded-md hover:bg-slate-300">Batal</button>
+                <button type="submit" className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">Simpan</button>
+            </div>
+        </form>
+    );
+};
+
+/**
+ * Komponen Laporan untuk menampilkan detail kinerja per Pegawai.
+ */
+interface PegawaiReportProps {
+    pegawaiData: PegawaiWithNasabah;
+    onEdit: (pegawai: Pegawai) => void;
+    onDelete: (nip: string) => void;
+}
+
+const PegawaiReport: React.FC<PegawaiReportProps> = ({ pegawaiData, onEdit, onDelete }) => {
     const totalPipeline = useMemo(() => 
         pegawaiData.nasabahs.reduce((sum, n) => sum + n.pipeline_pembiayaan, 0), 
         [pegawaiData.nasabahs]
@@ -464,8 +632,12 @@ const PegawaiReport: React.FC<PegawaiReportProps> = ({ pegawaiData }) => {
 
     return (
         <div className="bg-white rounded-lg shadow-lg overflow-hidden mb-8">
-            <div className="p-4 bg-slate-50 border-b">
+            <div className="p-4 bg-slate-50 border-b flex justify-between items-center">
                 <h3 className="font-bold text-xl text-slate-800">{pegawaiData.nama} - <span className="font-mono text-slate-600">{pegawaiData.nip}</span></h3>
+                <div className="flex space-x-2">
+                    <button onClick={() => onEdit(pegawaiData)} className="p-2 text-slate-500 hover:text-blue-600 hover:bg-slate-100 rounded-full" title="Edit Pegawai"><EditIcon className="w-4 h-4" /></button>
+                    <button onClick={() => onDelete(pegawaiData.nip)} className="p-2 text-slate-500 hover:text-red-600 hover:bg-slate-100 rounded-full" title="Hapus Pegawai"><DeleteIcon className="w-4 h-4" /></button>
+                </div>
             </div>
             <div className="overflow-x-auto">
                 <table className="w-full text-sm text-left text-slate-600">
@@ -498,7 +670,7 @@ const PegawaiReport: React.FC<PegawaiReportProps> = ({ pegawaiData }) => {
                     </tbody>
                 </table>
                  {pegawaiData.nasabahs.length === 0 && (
-                    <p className="text-center text-slate-500 py-8">Tidak ada data nasabah untuk pegawai ini.</p>
+                    <p className="text-center text-slate-500 py-8">Tidak ada data nasabah untuk laporan ini.</p>
                 )}
             </div>
             <div className="p-4 bg-slate-100 font-bold text-right grid grid-cols-2 gap-4">
@@ -520,10 +692,28 @@ interface AdminDashboardProps {
     pegawai: Pegawai[];
     nasabah: Nasabah[];
     tracking: TrackingBerkas[];
+    onPegawaiCreate: (pegawai: Pegawai) => void;
+    onPegawaiUpdate: (pegawai: Pegawai) => void;
+    onPegawaiDelete: (nip: string) => void;
 }
 
-const AdminDashboard: React.FC<AdminDashboardProps> = ({ onLogout, pegawai, nasabah, tracking }) => {
-    
+const AdminDashboard: React.FC<AdminDashboardProps> = ({ onLogout, pegawai, nasabah, tracking, onPegawaiCreate, onPegawaiUpdate, onPegawaiDelete }) => {
+    const [isPegawaiModalOpen, setIsPegawaiModalOpen] = useState(false);
+    const [editingPegawai, setEditingPegawai] = useState<Partial<Pegawai> | undefined>(undefined);
+    const [selectedMonth, setSelectedMonth] = useState(''); // '' untuk semua bulan
+
+    // Memoized calculation untuk mendapatkan daftar bulan yang tersedia dari data tracking.
+    const availableMonths = useMemo(() => {
+        const months = new Set<string>();
+        tracking.forEach(t => {
+            if (t.realisasi_pembiayaan) months.add(t.realisasi_pembiayaan.substring(0, 7));
+            if (t.tgl_pembiayaan) months.add(t.tgl_pembiayaan.substring(0, 7));
+            if (t.tgl_checklist) months.add(t.tgl_checklist.substring(0, 7));
+        });
+        return Array.from(months).sort().reverse();
+    }, [tracking]);
+
+    // Memoized calculation untuk menggabungkan data pegawai, nasabah, dan tracking menjadi satu struktur.
     const aggregatedData = useMemo<PegawaiWithNasabah[]>(() => {
         return pegawai.map(p => {
             const nasabahsForPegawai = nasabah.filter(n => n.pegawai_nip === p.nip);
@@ -531,15 +721,49 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onLogout, pegawai, nasa
                 ...n,
                 tracking: tracking.find(t => t.nasabah_id === n.id && t.nasabah_pegawai_nip === n.pegawai_nip)
             }));
-            return {
-                ...p,
-                nasabahs: nasabahsWithTracking
-            };
+            return { ...p, nasabahs: nasabahsWithTracking };
         });
     }, [pegawai, nasabah, tracking]);
+
+    // Memoized calculation untuk memfilter data laporan berdasarkan bulan yang dipilih.
+    const filteredData = useMemo<PegawaiWithNasabah[]>(() => {
+        if (!selectedMonth) {
+            return aggregatedData;
+        }
+        return aggregatedData
+            .map(pData => ({
+                ...pData,
+                nasabahs: pData.nasabahs.filter(n => {
+                    const progress = getLatestProgress(n.tracking);
+                    return progress.date && progress.date.startsWith(selectedMonth);
+                })
+            }))
+            .filter(pData => pData.nasabahs.length > 0);
+    }, [aggregatedData, selectedMonth]);
     
-    const grandTotalPipeline = useMemo(() => aggregatedData.reduce((sum, p) => sum + p.nasabahs.reduce((s, n) => s + n.pipeline_pembiayaan, 0), 0), [aggregatedData]);
-    const grandTotalRealisasi = useMemo(() => aggregatedData.reduce((sum, p) => sum + p.nasabahs.reduce((s, n) => s + n.realisasi_pembiayaan, 0), 0), [aggregatedData]);
+    // Memoized calculation untuk total pipeline dan realisasi keseluruhan.
+    const grandTotalPipeline = useMemo(() => filteredData.reduce((sum, p) => sum + p.nasabahs.reduce((s, n) => s + n.pipeline_pembiayaan, 0), 0), [filteredData]);
+    const grandTotalRealisasi = useMemo(() => filteredData.reduce((sum, p) => sum + p.nasabahs.reduce((s, n) => s + n.realisasi_pembiayaan, 0), 0), [filteredData]);
+
+    // --- Modal Handlers ---
+    const openPegawaiModal = (pegawaiData?: Pegawai) => {
+        setEditingPegawai(pegawaiData || {});
+        setIsPegawaiModalOpen(true);
+    };
+
+    const closePegawaiModal = () => {
+        setIsPegawaiModalOpen(false);
+        setEditingPegawai(undefined);
+    };
+
+    const handleSavePegawai = (p: Pegawai) => {
+        if (editingPegawai && editingPegawai.nip) {
+            onPegawaiUpdate(p);
+        } else {
+            onPegawaiCreate(p);
+        }
+        closePegawaiModal();
+    };
 
     return (
         <>
@@ -550,35 +774,116 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onLogout, pegawai, nasa
                             <h1 className="text-2xl font-bold text-slate-800">Admin Dashboard</h1>
                             <p className="text-slate-500">Ringkasan Kinerja Seluruh Pegawai</p>
                         </div>
-                         <button onClick={onLogout} className="flex items-center space-x-2 px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 rounded-md hover:bg-slate-200">
-                             <LogoutIcon className="w-5 h-5"/>
-                             <span>Logout</span>
-                         </button>
+                        <button onClick={onLogout} className="flex items-center space-x-2 px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 rounded-md hover:bg-slate-200">
+                            <LogoutIcon className="w-5 h-5"/>
+                            <span>Logout</span>
+                        </button>
                     </div>
                 </div>
             </header>
-            <main className="container mx-auto p-4 sm:p-6 lg:p-8">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-                    <div className="bg-white p-6 rounded-xl shadow-lg border-l-4 border-blue-500">
-                        <h4 className="text-slate-500 text-sm font-medium uppercase">Grand Total Pipeline</h4>
-                        <p className="text-3xl font-bold text-slate-800 mt-1">{formatCurrency(grandTotalPipeline)}</p>
+            
+            <main className="container mx-auto p-4 sm:p-6 lg:px-8">
+                {/* --- Manajemen Pegawai --- */}
+                <div className="bg-white rounded-lg shadow-lg overflow-hidden mb-8">
+                    <div className="p-4 flex justify-between items-center bg-slate-50 border-b">
+                        <h3 className="font-bold text-xl text-slate-800">Manajemen Pegawai</h3>
+                        <button onClick={() => openPegawaiModal()} className="flex items-center space-x-2 bg-blue-600 text-white px-3 py-2 text-sm rounded-lg shadow-md hover:bg-blue-700 transition-colors">
+                            <PlusIcon className="w-4 h-4" />
+                            <span>Tambah Pegawai</span>
+                        </button>
                     </div>
-                    <div className="bg-white p-6 rounded-xl shadow-lg border-l-4 border-green-500">
-                        <h4 className="text-slate-500 text-sm font-medium uppercase">Grand Total Realisasi</h4>
-                        <p className="text-3xl font-bold text-slate-800 mt-1">{formatCurrency(grandTotalRealisasi)}</p>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-sm text-left text-slate-600">
+                            <thead className="text-xs text-slate-700 uppercase bg-slate-100">
+                                <tr>
+                                    <th scope="col" className="px-6 py-3">NIP</th>
+                                    <th scope="col" className="px-6 py-3">Nama</th>
+                                    <th scope="col" className="px-6 py-3">Kode AO</th>
+                                    <th scope="col" className="px-6 py-3 text-right">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {pegawai.map((p) => (
+                                    <tr key={p.nip} className="bg-white border-b hover:bg-slate-50">
+                                        <td className="px-6 py-4 font-mono">{p.nip}</td>
+                                        <th scope="row" className="px-6 py-4 font-medium text-slate-900 whitespace-nowrap">{p.nama}</th>
+                                        <td className="px-6 py-4">{p.kode_ao}</td>
+                                        <td className="px-6 py-4 flex justify-end space-x-2">
+                                            <button onClick={() => openPegawaiModal(p)} className="p-2 text-slate-500 hover:text-blue-600 hover:bg-slate-100 rounded-full" title="Edit Pegawai"><EditIcon className="w-4 h-4"/></button>
+                                            <button onClick={() => onPegawaiDelete(p.nip)} className="p-2 text-slate-500 hover:text-red-600 hover:bg-slate-100 rounded-full" title="Hapus Pegawai"><DeleteIcon className="w-4 h-4"/></button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                         {pegawai.length === 0 && (
+                            <p className="text-center text-slate-500 py-8">Belum ada data pegawai.</p>
+                        )}
                     </div>
                 </div>
 
-                {aggregatedData.map(pData => (
-                    <PegawaiReport key={pData.nip} pegawaiData={pData} />
-                ))}
+                {/* --- Laporan Kinerja --- */}
+                <div className="border-t-2 border-slate-200 pt-8 mt-8">
+                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+                        <h2 className="text-2xl font-bold text-slate-800">Laporan Kinerja</h2>
+                        <select
+                            value={selectedMonth}
+                            onChange={(e) => setSelectedMonth(e.target.value)}
+                            className="p-2 border rounded-lg bg-white shadow-sm w-full sm:w-auto"
+                        >
+                            <option value="">Filter Laporan per Bulan</option>
+                            <option value="">Semua Bulan</option>
+                            {availableMonths.map(month => (
+                                <option key={month} value={month}>
+                                    {new Date(month + '-02').toLocaleString('id-ID', { month: 'long', year: 'numeric' })}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                        <div className="bg-white p-6 rounded-xl shadow-lg border-l-4 border-blue-500">
+                            <h4 className="text-slate-500 text-sm font-medium uppercase">Grand Total Pipeline {selectedMonth ? '(Filtered)' : ''}</h4>
+                            <p className="text-3xl font-bold text-slate-800 mt-1">{formatCurrency(grandTotalPipeline)}</p>
+                        </div>
+                        <div className="bg-white p-6 rounded-xl shadow-lg border-l-4 border-green-500">
+                            <h4 className="text-slate-500 text-sm font-medium uppercase">Grand Total Realisasi {selectedMonth ? '(Filtered)' : ''}</h4>
+                            <p className="text-3xl font-bold text-slate-800 mt-1">{formatCurrency(grandTotalRealisasi)}</p>
+                        </div>
+                    </div>
+
+                    {filteredData.length > 0 ? (
+                        filteredData.map(pData => (
+                            <PegawaiReport 
+                                key={pData.nip} 
+                                pegawaiData={pData}
+                                onEdit={() => openPegawaiModal(pData)}
+                                onDelete={() => onPegawaiDelete(pData.nip)}
+                            />
+                        ))
+                    ) : (
+                        <div className="text-center py-12 bg-white rounded-lg shadow">
+                            <h3 className="text-lg font-medium text-slate-700">Tidak Ada Data Laporan</h3>
+                            <p className="text-slate-500 mt-1">
+                                {selectedMonth 
+                                    ? 'Tidak ada data untuk bulan yang dipilih.'
+                                    : 'Belum ada data nasabah yang ditambahkan.'
+                                }
+                            </p>
+                        </div>
+                    )}
+                </div>
             </main>
+            
+            <Modal isOpen={isPegawaiModalOpen} onClose={closePegawaiModal} title={editingPegawai && editingPegawai.nip ? 'Edit Pegawai' : 'Tambah Pegawai Baru'}>
+                {/* Hanya render form jika `editingPegawai` sudah didefinisikan */}
+                {editingPegawai !== undefined && <PegawaiForm pegawai={editingPegawai} onSave={handleSavePegawai} onCancel={closePegawaiModal} />}
+            </Modal>
         </>
     );
 };
 
 export default AdminDashboard;
-
 
 
 ================================================
@@ -665,10 +970,11 @@ export default LoginPage;
 ================================================
 FILE: components/PegawaiDashboard.tsx
 ================================================
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Pegawai, Nasabah, TrackingBerkas, LatestProgress } from '../types';
 import { PlusIcon, EditIcon, DeleteIcon, ChevronDownIcon, LogoutIcon, ClearIcon } from './common/Icons';
 import Modal from './common/Modal';
+import CurrencyInput from './common/CurrencyInput';
 
 // --- Helper Functions ---
 const getLatestProgress = (tracking?: TrackingBerkas): LatestProgress => {
@@ -712,28 +1018,38 @@ const NasabahForm: React.FC<NasabahFormProps> = ({ nasabah: initialNasabah, onSa
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
         const { name, value, type } = e.target;
-        const isCheckbox = type === 'checkbox';
-        if (isCheckbox) {
+        
+        if (type === 'checkbox') {
             const { checked } = e.target as HTMLInputElement;
              setFormData(prev => ({ ...prev, [name]: checked, [name === 'new' ? 'topup' : 'new']: !checked }));
         } else {
-             setFormData(prev => ({ ...prev, [name]: type === 'number' ? Number(value) : value }));
+             setFormData(prev => ({ ...prev, [name]: value }));
         }
     };
     
+    const handleCurrencyChange = (name: 'pipeline_pembiayaan' | 'realisasi_pembiayaan', value: number) => {
+        setFormData(prev => ({ ...prev, [name]: value }));
+    };
+
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        onSave({ ...formData, pegawai_nip: pegawaiNip } as Nasabah);
+        const dataToSave = {
+            ...formData,
+            pegawai_nip: pegawaiNip,
+            pipeline_pembiayaan: formData.pipeline_pembiayaan || 0,
+            realisasi_pembiayaan: formData.realisasi_pembiayaan || 0,
+        };
+        onSave(dataToSave as Nasabah);
     };
 
     return (
         <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <input name="nama_nasabah" value={formData.nama_nasabah || ''} onChange={handleChange} placeholder="Nama Nasabah" className="p-2 border rounded" required />
-                <input name="pipeline_pembiayaan" type="number" value={formData.pipeline_pembiayaan || ''} onChange={handleChange} placeholder="Pipeline Pembiayaan" className="p-2 border rounded" required />
-                <input name="realisasi_pembiayaan" type="number" value={formData.realisasi_pembiayaan || ''} onChange={handleChange} placeholder="Realisasi Pembiayaan" className="p-2 border rounded" />
+                <CurrencyInput name="pipeline_pembiayaan" value={formData.pipeline_pembiayaan || 0} onChange={(value) => handleCurrencyChange('pipeline_pembiayaan', value)} placeholder="Pipeline Pembiayaan" className="p-2 border rounded" required />
+                <CurrencyInput name="realisasi_pembiayaan" value={formData.realisasi_pembiayaan || 0} onChange={(value) => handleCurrencyChange('realisasi_pembiayaan', value)} placeholder="Realisasi Pembiayaan" className="p-2 border rounded" />
                 <input name="skim_pembiayaan" value={formData.skim_pembiayaan || ''} onChange={handleChange} placeholder="Skim Pembiayaan" className="p-2 border rounded" required />
-                <input name="jenis_usaha" type="number" value={formData.jenis_usaha || ''} onChange={handleChange} placeholder="Jenis Usaha (kode)" className="p-2 border rounded" required />
+                <input name="jenis_usaha" value={formData.jenis_usaha || ''} onChange={handleChange} placeholder="Jenis Usaha (cth: Bengkel)" className="p-2 border rounded" required />
             </div>
             <div className="flex items-center space-x-4">
                 <label className="flex items-center space-x-2"><input type="checkbox" name="new" checked={formData.new || false} onChange={handleChange} /> <span>New</span></label>
@@ -881,9 +1197,33 @@ const PegawaiDashboard: React.FC<PegawaiDashboardProps> = ({
 }) => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingNasabah, setEditingNasabah] = useState<Partial<Nasabah> | null>(null);
+    const [selectedMonth, setSelectedMonth] = useState(''); // '' for all months
+
+    const availableMonths = useMemo(() => {
+        const months = new Set<string>();
+        nasabahList.forEach(nasabah => {
+            const tracking = trackingList.find(t => t.nasabah_id === nasabah.id && t.nasabah_pegawai_nip === nasabah.pegawai_nip);
+            const progress = getLatestProgress(tracking);
+            if (progress.date) {
+                months.add(progress.date.substring(0, 7)); // YYYY-MM
+            }
+        });
+        return Array.from(months).sort().reverse();
+    }, [nasabahList, trackingList]);
+
+    const filteredNasabahList = useMemo(() => {
+        if (!selectedMonth) {
+            return nasabahList;
+        }
+        return nasabahList.filter(nasabah => {
+            const tracking = trackingList.find(t => t.nasabah_id === nasabah.id && t.nasabah_pegawai_nip === nasabah.pegawai_nip);
+            const progress = getLatestProgress(tracking);
+            return progress.date && progress.date.startsWith(selectedMonth);
+        });
+    }, [nasabahList, trackingList, selectedMonth]);
 
     const handleAddNew = () => {
-        setEditingNasabah({ new: true, topup: false });
+        setEditingNasabah({ new: true, topup: false, pipeline_pembiayaan: 0, realisasi_pembiayaan: 0 });
         setIsModalOpen(true);
     };
 
@@ -919,16 +1259,30 @@ const PegawaiDashboard: React.FC<PegawaiDashboardProps> = ({
                 </div>
             </header>
             <main className="container mx-auto p-4 sm:p-6 lg:p-8">
-                <div className="flex justify-between items-center mb-6">
-                    <h2 className="text-xl font-semibold text-slate-700">Daftar Nasabah Anda</h2>
-                    <button onClick={handleAddNew} className="flex items-center space-x-2 bg-blue-600 text-white px-4 py-2 rounded-lg shadow-md hover:bg-blue-700 transition-colors">
-                        <PlusIcon className="w-5 h-5"/>
-                        <span>Tambah Nasabah</span>
-                    </button>
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+                     <h2 className="text-xl font-semibold text-slate-700">Daftar Nasabah Anda</h2>
+                     <div className="flex items-center gap-4 w-full sm:w-auto">
+                        <select
+                            value={selectedMonth}
+                            onChange={(e) => setSelectedMonth(e.target.value)}
+                            className="p-2 border rounded-lg bg-white shadow-sm w-full sm:w-auto"
+                        >
+                            <option value="">Semua Bulan</option>
+                            {availableMonths.map(month => (
+                                <option key={month} value={month}>
+                                    {new Date(month + '-02').toLocaleString('id-ID', { month: 'long', year: 'numeric' })}
+                                </option>
+                            ))}
+                        </select>
+                        <button onClick={handleAddNew} className="flex-shrink-0 flex items-center space-x-2 bg-blue-600 text-white px-4 py-2 rounded-lg shadow-md hover:bg-blue-700 transition-colors">
+                            <PlusIcon className="w-5 h-5"/>
+                            <span>Tambah Nasabah</span>
+                        </button>
+                    </div>
                 </div>
                 <div className="space-y-4">
-                    {nasabahList.length > 0 ? (
-                        nasabahList.map(nasabah => (
+                    {filteredNasabahList.length > 0 ? (
+                        filteredNasabahList.map(nasabah => (
                             <NasabahItem 
                                 key={nasabah.id}
                                 nasabah={nasabah}
@@ -940,8 +1294,13 @@ const PegawaiDashboard: React.FC<PegawaiDashboardProps> = ({
                         ))
                     ) : (
                          <div className="text-center py-12 bg-white rounded-lg shadow">
-                            <h3 className="text-lg font-medium text-slate-700">Belum Ada Nasabah</h3>
-                            <p className="text-slate-500 mt-1">Klik "Tambah Nasabah" untuk memulai.</p>
+                            <h3 className="text-lg font-medium text-slate-700">{selectedMonth ? 'Tidak Ada Nasabah' : 'Belum Ada Nasabah'}</h3>
+                            <p className="text-slate-500 mt-1">
+                                 {selectedMonth 
+                                    ? 'Tidak ada data nasabah untuk bulan yang dipilih.'
+                                    : 'Klik "Tambah Nasabah" untuk memulai.'
+                                }
+                            </p>
                         </div>
                     )}
                 </div>
@@ -954,6 +1313,76 @@ const PegawaiDashboard: React.FC<PegawaiDashboardProps> = ({
 };
 
 export default PegawaiDashboard;
+
+
+================================================
+FILE: components/common/CurrencyInput.tsx
+================================================
+import React, { useState, useEffect } from 'react';
+
+// Formats a number to a string like 'Rp 1.000.000'
+const formatCurrency = (num: number): string => {
+    if (isNaN(num)) return '';
+    return new Intl.NumberFormat('id-ID', {
+        style: 'currency',
+        currency: 'IDR',
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+    }).format(num);
+};
+
+// Parses a string like 'Rp 1.000.000' back to a number 1000000
+const parseCurrency = (str: string): number => {
+    if (!str) return 0;
+    const num = parseInt(str.replace(/\D/g, ''), 10);
+    return isNaN(num) ? 0 : num;
+};
+
+interface CurrencyInputProps {
+    value: number;
+    onChange: (value: number) => void;
+    placeholder?: string;
+    className?: string;
+    name?: string;
+    required?: boolean;
+}
+
+const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, ...props }) => {
+    // The displayed value is a formatted string, while the parent's value is a number
+    const [displayValue, setDisplayValue] = useState(value > 0 ? formatCurrency(value) : '');
+
+    // Effect to sync the displayed value when the parent's value prop changes
+    useEffect(() => {
+        // Only update if the underlying numeric value is different to prevent cursor jumps
+        if (value !== parseCurrency(displayValue)) {
+            setDisplayValue(value > 0 ? formatCurrency(value) : '');
+        }
+    }, [value, displayValue]);
+    
+    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const rawValue = e.target.value;
+        const numericValue = parseCurrency(rawValue);
+        
+        // Update the parent component with the new numeric value
+        onChange(numericValue);
+        
+        // Update the local display state with the formatted value for instant feedback
+        setDisplayValue(numericValue > 0 ? formatCurrency(numericValue) : '');
+    };
+
+    return (
+        <input
+            type="text"
+            inputMode="numeric" // Helps bring up numeric keyboard on mobile
+            value={displayValue}
+            onChange={handleChange}
+            placeholder={props.placeholder || 'Rp 0'}
+            {...props}
+        />
+    );
+};
+
+export default CurrencyInput;
 
 
 ================================================
@@ -1030,5 +1459,295 @@ const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children }) => {
 };
 
 export default Modal;
+
+
+
+================================================
+FILE: service/db.ts
+================================================
+import * as mysql from 'mysql2/promise';
+import * as dotenv from 'dotenv';
+
+dotenv.config();
+
+const pool = mysql.createPool({
+    host: process.env.DB_HOST,
+    port: parseInt(process.env.DB_PORT || '3306'),
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
+    database: process.env.DB_NAME,
+    waitForConnections: true,
+    connectionLimit: 10,
+    queueLimit: 0
+});
+
+export default pool;
+
+
+================================================
+FILE: service/server.ts
+================================================
+import express from 'express';
+import cors from 'cors';
+import * as dotenv from 'dotenv';
+import pool from './db.ts';
+import type { ResultSetHeader } from 'mysql2/promise';
+
+dotenv.config();
+
+const app = express();
+const PORT = process.env.SERVER_PORT || 6306;
+
+app.use(cors());
+app.use(express.json());
+
+// --- API Endpoints ---
+
+// GET all initial data (Optimized with JOIN to prevent N+1 query problem)
+app.get('/api/data', async (req, res) => {
+    try {
+        const query = `
+            SELECT 
+                p.nip as pegawai_nip, p.nama as pegawai_nama, p.kode_ao,
+                n.id as nasabah_id, n.nama_nasabah, n.pipeline_pembiayaan, n.realisasi_pembiayaan as nasabah_realisasi, n.skim_pembiayaan, n.topup, n.new, n.perusahaan,
+                t.ID as tracking_ID, t.tgl_checklist, t.tgl_pembiayaan, t.komite_l, t.komite_t, t.realisasi_pembiayaan as tracking_realisasi
+            FROM 
+                pegawai p
+            LEFT JOIN 
+                nasabah n ON p.nip = n.pegawai_nip
+            LEFT JOIN 
+                tracking_berkas t ON n.id = t.nasabah_id AND n.pegawai_nip = t.nasabah_pegawai_nip
+            ORDER BY p.nip, n.id;
+        `;
+        const [rows] = await pool.query(query) as [any[], any];
+
+        const pegawaiMap = new Map();
+        const nasabahMap = new Map();
+        const trackingList: any[] = [];
+
+        rows.forEach(row => {
+            // Populate Pegawai
+            if (!pegawaiMap.has(row.pegawai_nip)) {
+                pegawaiMap.set(row.pegawai_nip, {
+                    nip: row.pegawai_nip,
+                    nama: row.pegawai_nama,
+                    kode_ao: row.kode_ao
+                });
+            }
+
+            // Populate Nasabah (if exists)
+            if (row.nasabah_id && !nasabahMap.has(row.nasabah_id)) {
+                nasabahMap.set(row.nasabah_id, {
+                    id: row.nasabah_id,
+                    nama_nasabah: row.nama_nasabah,
+                    pipeline_pembiayaan: row.pipeline_pembiayaan,
+                    realisasi_pembiayaan: row.nasabah_realisasi,
+                    skim_pembiayaan: row.skim_pembiayaan,
+                    topup: !!row.topup,
+                    'new': !!row.new,
+                    perusahaan: row.perusahaan,
+                    pegawai_nip: row.pegawai_nip
+                });
+            }
+            
+            // Populate Tracking (if exists)
+            if (row.tracking_ID) {
+                trackingList.push({
+                    ID: row.tracking_ID,
+                    tgl_checklist: row.tgl_checklist,
+                    tgl_pembiayaan: row.tgl_pembiayaan,
+                    komite_l: !!row.komite_l,
+                    komite_t: !!row.komite_t,
+                    realisasi_pembiayaan: row.tracking_realisasi,
+                    nasabah_id: row.nasabah_id,
+                    nasabah_pegawai_nip: row.pegawai_nip
+                });
+            }
+        });
+
+        res.json({
+            pegawai: Array.from(pegawaiMap.values()),
+            nasabah: Array.from(nasabahMap.values()),
+            tracking: trackingList
+        });
+
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Error fetching data" });
+    }
+});
+
+// --- PEGAWAI CRUD ---
+app.post('/api/pegawai', async (req, res) => {
+    const { nip, nama, kode_ao } = req.body;
+    try {
+        const [existing] = await pool.query("SELECT nip FROM pegawai WHERE nip = ?", [nip]) as [any[], any];
+        if (existing.length > 0) {
+            return res.status(409).json({ message: "NIP sudah ada. Gunakan NIP yang berbeda." });
+        }
+        await pool.query("INSERT INTO pegawai (nip, nama, kode_ao) VALUES (?, ?, ?)", [nip, nama, kode_ao]);
+        res.status(201).json({ nip, nama, kode_ao });
+    } catch (error) {
+        res.status(500).json({ message: "Error creating pegawai" });
+    }
+});
+
+app.put('/api/pegawai/:nip', async (req, res) => {
+    const { nip } = req.params;
+    const { nama, kode_ao } = req.body;
+    try {
+        await pool.query("UPDATE pegawai SET nama = ?, kode_ao = ? WHERE nip = ?", [nama, kode_ao, nip]);
+        res.json({ message: "Pegawai updated" });
+    } catch (error) {
+        res.status(500).json({ message: "Error updating pegawai" });
+    }
+});
+
+app.delete('/api/pegawai/:nip', async (req, res) => {
+    const { nip } = req.params;
+    try {
+        const [nasabah] = await pool.query("SELECT id FROM nasabah WHERE pegawai_nip = ?", [nip]) as [any[], any];
+        if (nasabah.length > 0) {
+            return res.status(400).json({ message: 'Tidak dapat menghapus pegawai yang masih memiliki nasabah.' });
+        }
+        await pool.query("DELETE FROM pegawai WHERE nip = ?", [nip]);
+        res.json({ message: "Pegawai deleted" });
+    } catch (error) {
+        res.status(500).json({ message: "Error deleting pegawai" });
+    }
+});
+
+app.post('/api/login', async (req, res) => {
+    const { nip } = req.body;
+    if (nip === 'admin') {
+        // Handle admin login separately if needed, for now we return a generic admin user
+        return res.json({ nip: 'admin', nama: 'Administrator', kode_ao: 'ADM' });
+    }
+    try {
+        const [rows] = await pool.query("SELECT * FROM pegawai WHERE nip = ?", [nip]);
+        const users = rows as any[];
+        if (users.length > 0) {
+            res.json(users[0]);
+        } else {
+            res.status(404).json({ message: "NIP tidak ditemukan" });
+        }
+    } catch (error) {
+        res.status(500).json({ message: "Server error" });
+    }
+});
+
+// CREATE Nasabah
+app.post('/api/nasabah', async (req, res) => {
+    const { nama_nasabah, pipeline_pembiayaan, realisasi_pembiayaan, skim_pembiayaan, topup, new: isNew, perusahaan, pegawai_nip } = req.body;
+    try {
+        const [result] = await pool.query(
+            "INSERT INTO nasabah (nama_nasabah, pipeline_pembiayaan, realisasi_pembiayaan, skim_pembiayaan, topup, `new`, perusahaan, pegawai_nip) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [nama_nasabah, pipeline_pembiayaan, realisasi_pembiayaan || 0, skim_pembiayaan, topup, isNew, perusahaan, pegawai_nip]
+        );
+        const insertId = (result as any).insertId;
+        res.status(201).json({ id: insertId, ...req.body });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Error creating nasabah" });
+    }
+});
+
+// UPDATE Nasabah
+app.put('/api/nasabah/:id', async (req, res) => {
+    const { id } = req.params;
+    const { nama_nasabah, pipeline_pembiayaan, realisasi_pembiayaan, skim_pembiayaan, topup, new: isNew, perusahaan, pegawai_nip } = req.body;
+    try {
+        await pool.query(
+            "UPDATE nasabah SET nama_nasabah = ?, pipeline_pembiayaan = ?, realisasi_pembiayaan = ?, skim_pembiayaan = ?, topup = ?, `new` = ?, perusahaan = ? WHERE id = ? AND pegawai_nip = ?",
+            [nama_nasabah, pipeline_pembiayaan, realisasi_pembiayaan, skim_pembiayaan, topup, isNew, perusahaan, id, pegawai_nip]
+        );
+        res.json({ message: "Nasabah updated successfully" });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Error updating nasabah" });
+    }
+});
+
+// DELETE Nasabah
+app.delete('/api/nasabah/:id/:nip', async (req, res) => {
+    const { id, nip } = req.params;
+    const connection = await pool.getConnection();
+    try {
+        await connection.beginTransaction();
+        // Tracking data is deleted automatically by ON DELETE CASCADE
+        await connection.query("DELETE FROM nasabah WHERE id = ? AND pegawai_nip = ?", [id, nip]);
+        await connection.commit();
+        res.json({ message: "Nasabah deleted successfully" });
+    } catch (error) {
+        await connection.rollback();
+        console.error(error);
+        res.status(500).json({ message: "Error deleting nasabah" });
+    } finally {
+        connection.release();
+    }
+});
+
+// UPSERT (Update/Insert) Tracking
+app.post('/api/tracking', async (req, res) => {
+    const { ID, nasabah_id, nasabah_pegawai_nip, tgl_checklist, tgl_pembiayaan, komite_l, komite_t, realisasi_pembiayaan } = req.body;
+    
+    // Convert empty strings to null for date fields
+    const checklistDate = tgl_checklist || null;
+    const pembiayaanDate = tgl_pembiayaan || null;
+    const realisasiDate = realisasi_pembiayaan || null;
+
+    try {
+        // Check if tracking data for this nasabah already exists
+        const [rows] = await pool.query("SELECT ID FROM tracking_berkas WHERE nasabah_id = ? AND nasabah_pegawai_nip = ?", [nasabah_id, nasabah_pegawai_nip]);
+        const existing = rows as any[];
+
+        if (existing.length > 0) {
+            // UPDATE
+            const existingId = existing[0].ID;
+            await pool.query(
+                "UPDATE tracking_berkas SET tgl_checklist = ?, tgl_pembiayaan = ?, komite_l = ?, komite_t = ?, realisasi_pembiayaan = ? WHERE ID = ?",
+                [checklistDate, pembiayaanDate, komite_l, komite_t, realisasiDate, existingId]
+            );
+        } else {
+            // INSERT
+            await pool.query(
+                "INSERT INTO tracking_berkas (nasabah_id, nasabah_pegawai_nip, tgl_checklist, tgl_pembiayaan, komite_l, komite_t, realisasi_pembiayaan) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [nasabah_id, nasabah_pegawai_nip, checklistDate, pembiayaanDate, komite_l, komite_t, realisasiDate]
+            );
+        }
+        res.json({ message: "Tracking updated successfully" });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Error updating tracking" });
+    }
+});
+
+app.listen(PORT, () => {
+    console.log(`Server is running on http://localhost:${PORT}`);
+});
+
+
+================================================
+FILE: src/index.css
+================================================
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+
+
+================================================
+FILE: src/main.tsx
+================================================
+import React from 'react'
+import ReactDOM from 'react-dom/client'
+import App from '../App'
+import './index.css'
+
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+)
 
 
